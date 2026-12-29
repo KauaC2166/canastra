@@ -55,6 +55,7 @@ export default function App() {
   const [etapa, setEtapa] = useState({}) // 3 vermelho: 1 foi à mesa, 2 reposto
   const primeira = useRef(true)
   const [aviso, setAviso] = useState('')
+  const [publica, setPublica] = useState(false)
   const [nome, setNome] = useState('')
   const [codigo, setCodigo] = useState(new URLSearchParams(location.search).get('sala') ?? '')
 
@@ -96,9 +97,25 @@ export default function App() {
   async function criarSala(max) {
     await entrar()
     const cod = Math.random().toString(36).slice(2, 8).toUpperCase()
-    const { error } = await supabase.from('salas').insert({ codigo: cod, max_jogadores: max })
+    const { error } = await supabase.from('salas').insert({ codigo: cod, max_jogadores: max, publica })
     if (error) return setAviso(error.message)
     entrarNaSala(cod)
+  }
+
+  async function entrarAleatoria() {
+    await entrar()
+    const { data, error } = await supabase.rpc('entrar_aleatoria', { p_nome: nome || 'Jogador' })
+    if (error) return setAviso(error.message)
+    if (!data) return setAviso('Nenhuma sala pública com vaga. Crie uma!')
+    entrarNaSala(data)
+  }
+
+  async function sair() {
+    if (sala.status !== 'aguardando' &&
+        !confirm('Sair da partida? Você pode voltar pelo código.')) return
+    const { error } = await supabase.rpc('sair_sala', { p_sala: salaId })
+    if (error) return setAviso(error.message)
+    location.href = location.pathname
   }
 
   useEffect(() => {
@@ -129,6 +146,10 @@ export default function App() {
     <main className="lobby">
       <h1>Canastra</h1>
       <input placeholder="Seu nome" value={nome} onChange={e => setNome(e.target.value)} />
+      <label>
+        <input type="checkbox" checked={publica} onChange={e => setPublica(e.target.checked)} /> Sala pública
+      </label>
+      <button onClick={entrarAleatoria}>Entrar em sala aleatória</button>
       <button onClick={() => criarSala(2)}>Criar sala para 2</button>
       <button onClick={() => criarSala(4)}>Criar sala para 4</button>
       <input placeholder="Código da sala" value={codigo} onChange={e => setCodigo(e.target.value.toUpperCase())} />
@@ -194,6 +215,7 @@ export default function App() {
   return (
     <main className="mesa">
       <header>
+        <button onClick={sair}>Sair</button>
         <span>Sala <b>{codigo}</b></span>
         <span className={vez?.user_id === eu ? 'sua-vez' : ''}>
           {jogando ? (vez?.user_id === eu ? 'Sua vez' : `Vez de ${vez?.nome}`) : sala.status.replace('_', ' ')}
@@ -232,6 +254,13 @@ export default function App() {
       {assento === 0 && !jogando && sala.status !== 'encerrado' && (
         <button className="iniciar" onClick={() => rpc(sala.status === 'aguardando' ? 'iniciar_partida' : 'nova_rodada')}>
           {sala.status === 'aguardando' ? 'Iniciar partida' : 'Próxima rodada'}
+        </button>
+      )}
+
+      {jogando && sala.troca && vez?.user_id === eu && (
+        <button className="iniciar" onClick={() => rpc('trocar_primeira')}>
+          Trocar a carta comprada
+          {mao.filter(c => c.id === sala.troca).map(c => ` (${VALOR[c.v] ?? c.v}${NAIPE[c.n]})`)}
         </button>
       )}
 
