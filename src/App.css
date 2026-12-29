@@ -35,3 +35,9 @@ header { display: flex; justify-content: space-between; font-weight: bold; }
 .mao .carta { width: 52px; height: 78px; font-size: 1.15rem; }
 
 @media (prefers-reduced-motion: reduce) { .carta { transition: none; } }
+
+details { background: var(--sombra); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
+.mensagens { max-height: 160px; overflow-y: auto; }
+.mensagens p { margin: 4px 0; overflow-wrap: anywhere; }
+details div:last-child { display: flex; gap: 6px; }
+details input { flex: 1; min-width: 0; }
