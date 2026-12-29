@@ -31,7 +31,7 @@ export default function Chat({ salaId, jogadores, eu }) {
 
   return (
     <>
-      <button onClick={() => setAberto(!aberto)}>Chat{!aberto && novas > 0 && ` (${novas})`}</button>
+      <button className="canto direita" onClick={() => setAberto(!aberto)}>💬 Chat{!aberto && novas > 0 && ` (${novas})`}</button>
       {aberto && (
         <aside className="chat">
           <header><b>Chat da sala</b><button onClick={() => setAberto(false)}>Fechar</button></header>

@@ -56,8 +56,22 @@ export default function App() {
   const primeira = useRef(true)
   const [aviso, setAviso] = useState('')
   const [publica, setPublica] = useState(false)
+  const [copiado, setCopiado] = useState(false)
+  const [visto, setVisto] = useState('') // resumo já fechado
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(codigo)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 1500)
+    } catch { setAviso('Não foi possível copiar') }
+  }
   const [nome, setNome] = useState('')
   const [codigo, setCodigo] = useState(new URLSearchParams(location.search).get('sala') ?? '')
+
+  useEffect(() => {
+    document.title = salaId ? `Canastrinhas - sala ${codigo}` : 'Canastrinhas'
+  }, [salaId, codigo])
 
   async function carregar(id = salaId) {
     const [s, j, m, u] = await Promise.all([
@@ -144,7 +158,7 @@ export default function App() {
 
   if (!sala) return (
     <main className="lobby">
-      <h1>Canastra</h1>
+      <h1>Canastrinhas</h1>
       <input placeholder="Seu nome" value={nome} onChange={e => setNome(e.target.value)} />
       <label>
         <input type="checkbox" checked={publica} onChange={e => setPublica(e.target.checked)} /> Sala pública
@@ -212,15 +226,29 @@ export default function App() {
     </section>
   )
 
+  const minhaVez = jogando && vez?.user_id === eu
+  const nomes = l => jogadores.filter(j => j.assento % 2 === l).map(j => j.nome).join(' e ')
+  const empate = sala.placar[0] === sala.placar[1]
+  const lider = sala.placar[0] > sala.placar[1] ? 0 : 1
+  const fim = `${sala.status}-${sala.rodada}`
+  const resumo = ['entre_rodadas', 'encerrado'].includes(sala.status) && visto !== fim
+
   return (
-    <main className="mesa">
-      <header>
-        <button onClick={sair}>Sair</button>
-        <span>Sala <b>{codigo}</b></span>
-        <span className={vez?.user_id === eu ? 'sua-vez' : ''}>
-          {jogando ? (vez?.user_id === eu ? 'Sua vez' : `Vez de ${vez?.nome}`) : sala.status.replace('_', ' ')}
-        </span>
+    <main className={`mesa ${minhaVez ? 'minha-vez' : ''}`}>
+      <header className="topo">
+        <button className="canto esquerda" onClick={sair}>← Sair</button>
+        <button className="codigo" onClick={copiar} aria-label="Copiar código da sala">
+          <small>Código da sala · toque para copiar</small>
+          <b>{copiado ? 'Copiado!' : codigo}</b>
+        </button>
+        <Chat salaId={salaId} jogadores={jogadores} eu={eu} />
       </header>
+
+      <div className={`turno ${minhaVez ? 'meu-turno' : ''}`} role="status">
+        {!jogando ? (sala.status === 'aguardando' ? 'Aguardando o início' : 'Fim da partida')
+          : minhaVez ? <>SUA VEZ<small>{sala.comprou ? 'Baixe jogos ou descarte no lixo' : 'Compre do monte ou pegue o lixo'}</small></>
+          : `Vez de ${vez?.nome}`}
+      </div>
 
       <div className="rivais">
         {jogadores.filter(j => j.user_id !== eu).map(j => (
@@ -264,13 +292,36 @@ export default function App() {
         </button>
       )}
 
+      {resumo && (
+        <div className="fundo-modal">
+          <div className="modal" role="dialog" aria-modal="true">
+            <h2>{sala.status === 'encerrado' ? `🏆 ${nomes(lider)} venceu!` : `Fim da partida ${sala.rodada}`}</h2>
+            <p>{empate ? 'Jogo empatado' : `${nomes(lider)} na frente por ${Math.abs(sala.placar[0] - sala.placar[1])} pontos`}</p>
+            <table>
+              <thead><tr><th></th><th>{nomes(0)}</th><th>{nomes(1)}</th></tr></thead>
+              <tbody>
+                <tr><td>Pontos totais</td><td><b>{sala.placar[0]}</b></td><td><b>{sala.placar[1]}</b></td></tr>
+                <tr><td>Canastras na última</td>{[0, 1].map(l => <td key={l}>{sala.jogos[l].filter(j => j.length >= 7).length}</td>)}</tr>
+                <tr><td>Mortos pegos</td>{[0, 1].map(l => <td key={l}>{sala.mortos_dupla[l]}</td>)}</tr>
+                <tr><td>3 vermelhos</td>{[0, 1].map(l => <td key={l}>{sala.tres_vermelhos[l].length}</td>)}</tr>
+              </tbody>
+            </table>
+            <p>Partidas jogadas: {sala.rodada}</p>
+            {sala.status === 'entre_rodadas' && assento === 0 &&
+              <button className="primario" onClick={() => rpc('nova_rodada')}>Próxima partida</button>}
+            {sala.status === 'encerrado' &&
+              <button className="primario" onClick={() => { location.href = location.pathname }}>Voltar ao início</button>}
+            <button onClick={() => setVisto(fim)}>Ver a mesa</button>
+          </div>
+        </div>
+      )}
+
       <footer>
         <nav>
           <button onClick={() => guardar([...mao].sort(porValor).map(c => c.id))}>Por valor</button>
           <button onClick={() => guardar([...mao].sort(porNaipe).map(c => c.id))}>Por naipe</button>
           <button disabled={sel.length !== 1} aria-label="Mover para a esquerda" onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) - 1])}>◀</button>
           <button disabled={sel.length !== 1} aria-label="Mover para a direita" onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) + 1])}>▶</button>
-          <Chat salaId={salaId} jogadores={jogadores} eu={eu} />
         </nav>
         <div className="mao">
           {vista.map(c => (
