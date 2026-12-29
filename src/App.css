@@ -1,43 +1,50 @@
-/* Mesa de baeta azul-petróleo, cartas de papel e latão para a vez e as canastras */
-:root { --baeta: #0f4c55; --sombra: #093238; --papel: #fbfaf5; --tinta: #1c2226; --rubi: #b3202e; --latao: #e0b24c; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--baeta); color: var(--papel); font: 16px/1.4 'Trebuchet MS', sans-serif; }
-h1 { font: 700 3rem Georgia, serif; text-align: center; margin: 0; }
-h2 { font-size: .95rem; margin: 0 0 6px; }
-button, input { font: inherit; border-radius: 6px; border: 0; padding: 10px 14px; }
-button { background: var(--latao); color: var(--tinta); cursor: pointer; }
-button:disabled { opacity: .4; cursor: default; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--papel); }
-
-.lobby { max-width: 320px; margin: 10vh auto; padding: 16px; display: grid; gap: 10px; }
-.mesa { max-width: 900px; margin: auto; padding: 12px 12px 180px; }
-header { display: flex; justify-content: space-between; font-weight: bold; }
-.jogadores { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; list-style: none; }
-.jogadores li { padding: 4px 10px; border: 1px solid #ffffff40; border-radius: 20px; }
-.jogadores .ativo { border-color: var(--latao); color: var(--latao); }
-
-.lado { background: var(--sombra); border-radius: 10px; padding: 10px; margin-bottom: 10px; min-height: 100px; }
-.jogos { display: flex; flex-wrap: wrap; gap: 12px; }
-.jogo { display: flex; padding: 3px; border: 2px solid transparent; border-radius: 9px; cursor: pointer; }
-.jogo.canastra { border-color: var(--latao); }
-.jogo .carta + .carta { margin-left: -18px; }
-
-.carta { display: inline-flex; flex-direction: column; align-items: flex-start; flex: none; width: 44px; height: 64px; padding: 4px 6px; background: var(--papel); color: var(--tinta); border: 1px solid #0004; line-height: 1.1; transition: transform .12s; }
-.carta.vermelha { color: var(--rubi); }
-.carta.curinga { color: #6a3fa0; }
-.carta.marcada { transform: translateY(-14px); outline: 3px solid var(--latao); }
-
-.centro { display: flex; justify-content: center; align-items: center; gap: 24px; text-align: center; }
-.centro small { display: block; font-size: .75rem; }
-.aviso { text-align: center; color: #ffd7d7; min-height: 1.4em; }
-.acoes { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.mao { position: fixed; inset: auto 0 0; display: flex; gap: 4px; overflow-x: auto; padding: 20px 12px 14px; background: var(--sombra); }
-.mao .carta { width: 52px; height: 78px; font-size: 1.15rem; }
-
-@media (prefers-reduced-motion: reduce) { .carta { transition: none; } }
-
-details { background: var(--sombra); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
-.mensagens { max-height: 160px; overflow-y: auto; }
-.mensagens p { margin: 4px 0; overflow-wrap: anywhere; }
-details div:last-child { display: flex; gap: 6px; }
-details input { flex: 1; min-width: 0; }
+:root { --fundo:#10343a; --painel:#0b272c; --papel:#fbfaf5; --tinta:#1c2226; --latao:#e0b24c; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--fundo); color:var(--papel); font:15px/1.4 system-ui,sans-serif; }
+button,input { font:inherit; border:0; border-radius:8px; padding:8px 12px; }
+button { background:#ffffff1a; color:var(--papel); cursor:pointer; }
+button:disabled { opacity:.35; }
+.lobby { max-width:320px; margin:10vh auto; padding:16px; display:grid; gap:10px; text-align:center; }
+.mesa { max-width:900px; margin:auto; padding:10px 10px 180px; display:grid; gap:10px; }
+.mesa > header { display:flex; justify-content:space-between; }
+.sua-vez { color:var(--latao); font-weight:700; }
+.rivais { display:flex; flex-wrap:wrap; justify-content:space-around; gap:8px; }
+.rivais > div { text-align:center; font-size:.85rem; min-width:0; max-width:100%; padding:4px 8px; border:1px solid transparent; border-radius:10px; }
+.rivais .ativo { border-color:var(--latao); }
+.leque { display:flex; justify-content:center; padding-left:14px; }
+.verso { display:block; flex:0 1 26px; width:26px; height:38px; border-radius:4px; border:2px solid var(--papel); background:repeating-linear-gradient(45deg,#8d2633 0 4px,#a83a45 4px 8px); }
+.leque .verso { margin-left:-14px; }
+.lado { background:var(--painel); border-radius:14px; padding:10px; min-height:110px; }
+.lado.meu { border:1px dashed #ffffff40; cursor:pointer; }
+h2 { display:flex; justify-content:space-between; font-size:.85rem; margin:0 0 8px; opacity:.8; }
+.jogos { display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px; }
+.jogo { padding:3px; border:3px solid transparent; border-radius:10px; text-align:center; font-weight:700; }
+.jogo > div { display:flex; }
+.jogo .carta + .carta { margin-left:-18px; }
+.limpa { --cor:#3fbf6f; } .suja { --cor:#f08c32; } .ases { --cor:#4aa8ff; } .curingas { --cor:#c77dff; }
+.limpa,.suja,.ases,.curingas { border-color:var(--cor); color:var(--cor); }
+.carta { display:flex; flex-direction:column; flex:none; width:42px; height:62px; padding:4px 6px; border-radius:6px; background:var(--papel); color:var(--tinta); border:1px solid #0005; line-height:1.1; text-align:left; cursor:pointer; animation:entrar .5s ease-out; }
+.carta.vermelha { color:#b3202e; }
+.carta.coringa { color:#6a3fa0; }
+.carta.marcada { transform:translateY(-12px); outline:3px solid var(--latao); }
+@keyframes entrar { from { opacity:0; translate:0 -30px; } }
+.centro { display:flex; justify-content:center; align-items:center; gap:28px; }
+.pilha { display:grid; place-items:center; width:54px; height:76px; padding:0; border-radius:8px; cursor:pointer; }
+.monte { border:2px solid var(--papel); background:repeating-linear-gradient(45deg,#8d2633 0 5px,#a83a45 5px 10px); box-shadow:3px 3px 0 #ddd,6px 6px 0 #999; }
+.lixo { border:2px dashed #ffffff55; }
+.mortos { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; width:70px; }
+.mortos small { width:100%; text-align:center; opacity:.7; }
+.mortos .verso { flex:none; box-shadow:2px 2px 0 #ccc; }
+.aviso,.selo { text-align:center; margin:0; }
+.aviso { color:#ffc9c9; }
+.selo { color:var(--latao); }
+.iniciar { justify-self:center; background:var(--latao); color:var(--tinta); }
+footer { position:fixed; inset:auto 0 0; background:var(--painel); padding:8px 8px calc(8px + env(safe-area-inset-bottom)); }
+footer nav { display:flex; justify-content:center; flex-wrap:wrap; gap:6px; }
+.mao { display:flex; gap:4px; overflow-x:auto; padding:18px 4px 4px; }
+.mao .carta { width:50px; height:74px; font-size:1.1rem; }
+.chat { position:fixed; z-index:5; right:0; bottom:0; width:min(100%,340px); height:60dvh; display:flex; flex-direction:column; gap:8px; padding:10px; background:var(--painel); border:1px solid #ffffff30; border-radius:14px 14px 0 0; }
+.chat header,.envio { display:flex; justify-content:space-between; gap:6px; }
+.mensagens { flex:1; overflow-y:auto; overflow-wrap:anywhere; }
+.envio input { flex:1; min-width:0; }
+@media (prefers-reduced-motion:reduce) { .carta { animation:none; } }

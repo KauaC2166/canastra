@@ -1,37 +1,48 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase, entrar } from './supabase'
-import './App.css'
 import Chat from './Chat'
+import './App.css'
 
 const NAIPE = { c: '♥', o: '♦', p: '♣', e: '♠', x: '★' }
 const VALOR = { 0: 'C', 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }
 const rank = c => ({ 1: 14, 2: 15, 0: 16 })[c.v] ?? c.v
 const porNaipe = (a, b) => a.n.localeCompare(b.n) || rank(a) - rank(b)
 const porValor = (a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n)
+const curinga = c => c.v === 0 || c.v === 2
 
-// Põe o curinga no lugar da carta que ele substitui
 function organizar(jogo) {
-  const curingas = jogo.filter(c => c.v === 0 || c.v === 2)
-  const nat = jogo.filter(c => c.v !== 0 && c.v !== 2).sort(porValor)
-  if (!nat.length || nat.every(c => c.v === nat[0].v)) return [...nat, ...curingas]
-  const livres = [...curingas]
+  const livres = jogo.filter(curinga)
+  const nat = jogo.filter(c => !curinga(c)).sort(porValor)
+  if (!nat.length || nat.every(c => c.v === nat[0].v)) return [...nat, ...livres]
   const res = []
   nat.forEach((c, i) => {
     if (i && rank(c) - rank(nat[i - 1]) > 1) res.push(...livres.splice(0, 1))
     res.push(c)
   })
-  // Curinga sobrando fica numa ponta e muda de lugar conforme o jogo cresce
   return rank(nat[0]) > 4 ? [...livres, ...res] : [...res, ...livres]
 }
 
+// Mesma classificação da pontuação no banco
+function tipo(j) {
+  if (j.length < 7) return null
+  if (j.every(curinga)) return ['curingas', 'Curingas 2000']
+  if (j.some(c => c.v === 2)) return ['suja', 'Suja 200']
+  if (j.every(c => c.v === 1)) return ['ases', 'Ases 500']
+  return ['limpa', 'Limpa 300']
+}
+
 function Carta({ c, marcada, onClick }) {
-  const cor = c.n === 'c' || c.n === 'o' ? 'vermelha' : c.n === 'x' ? 'curinga' : ''
+  const cor = c.n === 'c' || c.n === 'o' ? 'vermelha' : c.n === 'x' ? 'coringa' : ''
   return (
-    <button className={`carta ${cor} ${marcada ? 'marcada' : ''}`} onClick={onClick}>
+    <div className={`carta ${cor} ${marcada ? 'marcada' : ''}`} onClick={onClick}>
       <b>{VALOR[c.v] ?? c.v}</b><span>{NAIPE[c.n]}</span>
-    </button>
+    </div>
   )
 }
+
+const Versos = ({ n }) => (
+  <div className="leque">{Array.from({ length: Math.max(n, 0) }, (_, i) => <i key={i} className="verso" />)}</div>
+)
 
 export default function App() {
   const [salaId, setSalaId] = useState(null)
@@ -41,6 +52,8 @@ export default function App() {
   const [mao, setMao] = useState([])
   const [sel, setSel] = useState([])
   const [ordem, setOrdem] = useState([])
+  const [etapa, setEtapa] = useState({}) // 3 vermelho: 1 foi à mesa, 2 reposto
+  const primeira = useRef(true)
   const [aviso, setAviso] = useState('')
   const [nome, setNome] = useState('')
   const [codigo, setCodigo] = useState(new URLSearchParams(location.search).get('sala') ?? '')
@@ -52,10 +65,15 @@ export default function App() {
       supabase.from('maos').select().eq('sala_id', id).maybeSingle(),
       supabase.auth.getUser(),
     ])
-    setSala(s.data)
+    if (!s.data) return
+    // Ao recarregar no meio da rodada, não repete a animação
+    if (primeira.current && (s.data.lixo.length || s.data.comprou))
+      setEtapa(Object.fromEntries(s.data.tres_vermelhos.flat().map(c => [c.id, 2])))
+    primeira.current = false
     setJogadores(j.data ?? [])
     setMao(m.data?.cartas ?? [])
     setEu(u.data.user?.id)
+    setSala(s.data)
   }
 
   async function rpc(funcao, args) {
@@ -68,8 +86,7 @@ export default function App() {
 
   async function entrarNaSala(cod) {
     await entrar()
-    const { data, error } = await supabase.rpc('entrar_sala',
-      { p_codigo: cod, p_nome: nome || 'Jogador' })
+    const { data, error } = await supabase.rpc('entrar_sala', { p_codigo: cod, p_nome: nome || 'Jogador' })
     if (error) return setAviso(error.message)
     history.replaceState(null, '', `?sala=${cod}`)
     setCodigo(cod)
@@ -88,28 +105,25 @@ export default function App() {
     if (!salaId) return
     const atualizar = () => carregar(salaId)
     const canal = supabase.channel(`sala:${salaId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'salas',
-        filter: `id=eq.${salaId}` }, atualizar)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'jogadores',
-        filter: `sala_id=eq.${salaId}` }, atualizar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'salas', filter: `id=eq.${salaId}` }, atualizar)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'jogadores', filter: `sala_id=eq.${salaId}` }, atualizar)
       .subscribe(st => st === 'SUBSCRIBED' && atualizar())
-    return () => { supabase.removeChannel(canal) }
-  }, [salaId])
-
-  // Lembra a ordem da mão e avisa o banco de que a sala está em uso
-  useEffect(() => {
-    if (!salaId) return
     try { setOrdem(JSON.parse(localStorage.getItem(`ordem:${salaId}`)) ?? []) } catch {}
     const ping = () => supabase.rpc('ping', { p_sala: salaId }).then()
     ping()
     const t = setInterval(ping, 60000)
-    return () => clearInterval(t)
+    return () => { clearInterval(t); supabase.removeChannel(canal) }
   }, [salaId])
 
-  function guardar(ids) {
-    setOrdem(ids)
-    try { localStorage.setItem(`ordem:${salaId}`, JSON.stringify(ids)) } catch {}
-  }
+  // Avança a animação dos 3 vermelhos, um passo por vez
+  useEffect(() => {
+    if (!sala) return
+    if (sala.status !== 'jogando') return setEtapa({})
+    const prox = sala.tres_vermelhos.flat().find(c => etapa[c.id] !== 2)
+    if (!prox) return
+    const t = setTimeout(() => setEtapa(e => ({ ...e, [prox.id]: (e[prox.id] ?? 0) + 1 })), 800)
+    return () => clearTimeout(t)
+  }, [sala, etapa])
 
   if (!sala) return (
     <main className="lobby">
@@ -117,110 +131,129 @@ export default function App() {
       <input placeholder="Seu nome" value={nome} onChange={e => setNome(e.target.value)} />
       <button onClick={() => criarSala(2)}>Criar sala para 2</button>
       <button onClick={() => criarSala(4)}>Criar sala para 4</button>
-      <input placeholder="Código da sala" value={codigo}
-        onChange={e => setCodigo(e.target.value.toUpperCase())} />
+      <input placeholder="Código da sala" value={codigo} onChange={e => setCodigo(e.target.value.toUpperCase())} />
       <button onClick={() => entrarNaSala(codigo)}>Entrar na sala</button>
       <p>{aviso}</p>
     </main>
   )
 
-  const pos = c => { const i = ordem.indexOf(c.id); return i < 0 ? 999 : i }
-  const vista = [...mao].sort((a, b) => pos(a) - pos(b))
-  const ids = vista.map(c => c.id)
-  const host = jogadores.find(j => j.user_id === eu)?.assento === 0
+  const euJ = jogadores.find(j => j.user_id === eu)
+  const assento = euJ?.assento ?? 0
+  const minha = assento % 2
+  const vez = jogadores.find(j => j.assento === sala.vez)
+  const jogando = sala.status === 'jogando'
+  const topo = sala.lixo.at(-1)
+  const pendentes = a => jogando
+    ? sala.tres_vermelhos.flat().filter(c => c.dono === a && etapa[c.id] !== 2).length : 0
 
-  // Move uma carta para a posição de outra
+  const pos = c => { const i = ordem.indexOf(c.id); return i < 0 ? 999 : i }
+  const vista = mao.slice(0, mao.length - pendentes(assento)).sort((a, b) => pos(a) - pos(b))
+  const ids = vista.map(c => c.id)
+  const guardar = novos => {
+    setOrdem(novos)
+    try { localStorage.setItem(`ordem:${salaId}`, JSON.stringify(novos)) } catch {}
+  }
   function soltar(origem, destino) {
-    if (origem === destino || !ids.includes(origem)) return
+    if (destino === undefined || origem === destino || !ids.includes(origem)) return
     const nova = ids.filter(i => i !== origem)
     nova.splice(ids.indexOf(destino), 0, origem)
     guardar(nova)
   }
-  // Empurra a carta selecionada uma posição
-  function mover(passo) {
-    const destino = ids[ids.indexOf(sel[0]) + passo]
-    if (destino) soltar(sel[0], destino)
+  const marcar = id => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
+  const jogar = idx => rpc(sala.comprou ? 'baixar' : 'pegar_lixo', { p_cartas: sel, p_jogo: idx })
+
+  // Antes de comprar, o lixo é pego; depois, recebe o descarte
+  function tocarLixo() {
+    if (!sala.comprou) return rpc('pegar_lixo', { p_cartas: sel, p_jogo: null })
+    if (sel.length !== 1) return setAviso('Selecione uma carta para descartar')
+    rpc('descartar', { p_carta: sel[0] })
   }
 
-  const minha = (jogadores.find(j => j.user_id === eu)?.assento ?? 0) % 2
-  const vez = jogadores.find(j => j.assento === sala.vez)
-  const topo = sala.lixo.at(-1)
-  const marcar = id => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
-  // Com "Pegar lixo" ativo, tocar em um jogo usa o topo do lixo nele
-  const jogar = idx => rpc(sala.comprou ? 'baixar' : 'pegar_lixo', { p_cartas: sel, p_jogo: idx })
+  const Lado = ({ l }) => (
+    <section className={`lado ${l === minha ? 'meu' : ''}`}
+      onClick={() => l === minha && jogando && sel.length && rpc('baixar', { p_cartas: sel, p_jogo: null })}>
+      <h2>{l === minha ? 'Sua mesa' : 'Adversários'} <span>{sala.placar[l]} pts</span></h2>
+      <div className="jogos">
+        {sala.tres_vermelhos[l].filter(c => !jogando || etapa[c.id]).map(c => <Carta key={c.id} c={c} />)}
+        {sala.jogos[l].map((jogo, i) => {
+          const t = tipo(jogo)
+          return (
+            <div key={i} className={`jogo ${t?.[0] ?? ''}`} onClick={e => {
+              e.stopPropagation()
+              if (l === minha && jogando && (sel.length || !sala.comprou)) jogar(i)
+            }}>
+              <div>{organizar(jogo).map(c => <Carta key={c.id} c={c} />)}</div>
+              {t && <small>{t[1]}</small>}
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
 
   return (
     <main className="mesa">
       <header>
-        <span>Sala {codigo}</span>
-        <span>{sala.status === 'jogando' ? `Vez de ${vez?.nome}` : sala.status.replace('_', ' ')}</span>
+        <span>Sala <b>{codigo}</b></span>
+        <span className={vez?.user_id === eu ? 'sua-vez' : ''}>
+          {jogando ? (vez?.user_id === eu ? 'Sua vez' : `Vez de ${vez?.nome}`) : sala.status.replace('_', ' ')}
+        </span>
       </header>
 
-      <ul className="jogadores">
-        {jogadores.map(j => (
-          <li key={j.user_id} className={j.assento === sala.vez ? 'ativo' : ''}>
-            {j.nome}: {j.qtd_cartas} cartas
-            {j.mortos > 0 && <strong> (pegou {j.mortos > 1 ? '2 mortos' : 'o morto'})</strong>}
-          </li>
-        ))}
-      </ul>
-      <p>Mortos restantes: {2 - sala.mortos_retirados}</p>
-      <Chat salaId={salaId} jogadores={jogadores} />
-
-      {[1 - minha, minha].map(lado => (
-        <section key={lado} className="lado">
-          <h2>{lado === minha ? 'Seus jogos' : 'Adversários'}: {sala.placar[lado]} pontos</h2>
-          <div className="jogos">
-            {sala.tres_vermelhos[lado].map(c => <Carta key={c.id} c={c} />)}
-            {sala.jogos[lado].map((jogo, i) => (
-              <div key={i} className={`jogo ${jogo.length >= 7 ? 'canastra' : ''}`}
-                onClick={() => lado === minha && sala.status === 'jogando' && (sel.length > 0 || !sala.comprou) && jogar(i)}>
-                {organizar(jogo).map(c => <Carta key={c.id} c={c} />)}
-              </div>
-            ))}
+      <div className="rivais">
+        {jogadores.filter(j => j.user_id !== eu).map(j => (
+          <div key={j.user_id} className={jogando && j.assento === sala.vez ? 'ativo' : ''}>
+            <span>{j.nome}{j.assento % 2 === minha && ' (dupla)'}{j.mortos > 0 && ` · pegou ${j.mortos > 1 ? '2 mortos' : 'o morto'}`}</span>
+            <Versos n={j.qtd_cartas - pendentes(j.assento)} />
           </div>
-        </section>
-      ))}
+        ))}
+      </div>
+
+      {Lado({ l: 1 - minha })}
 
       <div className="centro">
-        <button className="monte" onClick={() => rpc('comprar_monte')}>
-          Comprar<small>{sala.qtd_monte} no monte</small>
+        <button className="pilha monte" aria-label="Comprar do monte" onClick={() => jogando && rpc('comprar_monte')}>
+          {sala.qtd_monte === 0 && jogando ? 'Vazio' : ''}
         </button>
-        <div>{topo ? <Carta c={topo} /> : 'Lixo vazio'}<small>{sala.lixo.length} no lixo</small></div>
+        <div className="pilha lixo" role="button" tabIndex={0} aria-label="Lixo"
+          onClick={() => jogando && tocarLixo()} onKeyDown={e => e.key === 'Enter' && jogando && tocarLixo()}>
+          {topo ? <Carta c={topo} /> : 'Lixo'}
+        </div>
+        <div className="mortos" aria-label={`${2 - sala.mortos_retirados} mortos`}>
+          {Array.from({ length: 2 - sala.mortos_retirados }, (_, i) => <i key={i} className="verso" />)}
+          <small>Mortos</small>
+        </div>
       </div>
+
+      {Lado({ l: minha })}
 
       <p className="aviso" role="status">{aviso}</p>
+      {euJ?.mortos > 0 && <p className="selo">Você pegou {euJ.mortos > 1 ? '2 mortos' : 'o morto'}</p>}
+      {assento === 0 && !jogando && sala.status !== 'encerrado' && (
+        <button className="iniciar" onClick={() => rpc(sala.status === 'aguardando' ? 'iniciar_partida' : 'nova_rodada')}>
+          {sala.status === 'aguardando' ? 'Iniciar partida' : 'Próxima rodada'}
+        </button>
+      )}
 
-      <div className="acoes">
-        {host && sala.status === 'aguardando' && <button onClick={() => rpc('iniciar_partida')}>Iniciar partida</button>}
-        {host && sala.status === 'entre_rodadas' && <button onClick={() => rpc('nova_rodada')}>Próxima rodada</button>}
-        {sala.status === 'jogando' && <>
-          <button onClick={() => jogar(null)}>
-            {sala.comprou ? 'Baixar jogo' : 'Pegar lixo'}
-          </button>
-          <button disabled={sel.length !== 1} onClick={() => rpc('descartar', { p_carta: sel[0] })}>
-            Descartar
-          </button>
-        </>}
-      </div>
-
-      <div className="acoes">
-        <button onClick={() => guardar([...mao].sort(porValor).map(c => c.id))}>Ordenar por valor</button>
-        <button onClick={() => guardar([...mao].sort(porNaipe).map(c => c.id))}>Ordenar por naipe</button>
-        <button disabled={sel.length !== 1} aria-label="Mover para a esquerda" onClick={() => mover(-1)}>◀</button>
-        <button disabled={sel.length !== 1} aria-label="Mover para a direita" onClick={() => mover(1)}>▶</button>
-      </div>
-
-      <div className="mao">
-        {vista.map(c => (
-          <div key={c.id} draggable
-            onDragStart={e => e.dataTransfer.setData('text', c.id)}
-            onDragOver={e => e.preventDefault()}
-            onDrop={e => soltar(Number(e.dataTransfer.getData('text')), c.id)}>
-            <Carta c={c} marcada={sel.includes(c.id)} onClick={() => marcar(c.id)} />
-          </div>
-        ))}
-      </div>
+      <footer>
+        <nav>
+          <button onClick={() => guardar([...mao].sort(porValor).map(c => c.id))}>Por valor</button>
+          <button onClick={() => guardar([...mao].sort(porNaipe).map(c => c.id))}>Por naipe</button>
+          <button disabled={sel.length !== 1} aria-label="Mover para a esquerda" onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) - 1])}>◀</button>
+          <button disabled={sel.length !== 1} aria-label="Mover para a direita" onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) + 1])}>▶</button>
+          <Chat salaId={salaId} jogadores={jogadores} eu={eu} />
+        </nav>
+        <div className="mao">
+          {vista.map(c => (
+            <div key={c.id} draggable
+              onDragStart={e => e.dataTransfer.setData('text', c.id)}
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => soltar(Number(e.dataTransfer.getData('text')), c.id)}>
+              <Carta c={c} marcada={sel.includes(c.id)} onClick={() => marcar(c.id)} />
+            </div>
+          ))}
+        </div>
+      </footer>
     </main>
   )
 }
