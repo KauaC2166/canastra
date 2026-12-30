@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase, entrar } from './supabase'
 import Chat from './Chat'
+import Conta from './Conta'
 import './App.css'
 
 const NAIPE = { c: '♥', o: '♦', p: '♣', e: '♠', x: '★' }
@@ -35,13 +36,19 @@ function Carta({ c, marcada, onClick }) {
   const cor = c.n === 'c' || c.n === 'o' ? 'vermelha' : c.n === 'x' ? 'coringa' : ''
   return (
     <div className={`carta ${cor} ${marcada ? 'marcada' : ''}`} onClick={onClick}>
-      <b>{VALOR[c.v] ?? c.v}</b><span>{NAIPE[c.n]}</span>
+      <div className="carta-topo">
+        <b>{VALOR[c.v] ?? c.v}</b>
+        <span>{NAIPE[c.n]}</span>
+      </div>
+      <span className="carta-centro">{NAIPE[c.n]}</span>
     </div>
   )
 }
 
 const Versos = ({ n }) => (
-  <div className="leque">{Array.from({ length: Math.max(n, 0) }, (_, i) => <i key={i} className="verso" />)}</div>
+  <div className="leque">
+    {Array.from({ length: Math.max(n, 0) }, (_, i) => <i key={i} className="verso" />)}
+  </div>
 )
 
 export default function App() {
@@ -58,6 +65,9 @@ export default function App() {
   const [publica, setPublica] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const [visto, setVisto] = useState('') // resumo já fechado
+  const [nome, setNome] = useState('')
+  const [nick, setNick] = useState(null)
+  const [codigo, setCodigo] = useState(new URLSearchParams(location.search).get('sala') ?? '')
 
   async function copiar() {
     try {
@@ -66,8 +76,6 @@ export default function App() {
       setTimeout(() => setCopiado(false), 1500)
     } catch { setAviso('Não foi possível copiar') }
   }
-  const [nome, setNome] = useState('')
-  const [codigo, setCodigo] = useState(new URLSearchParams(location.search).get('sala') ?? '')
 
   useEffect(() => {
     document.title = salaId ? `Canastrinhas - sala ${codigo}` : 'Canastrinhas'
@@ -157,19 +165,64 @@ export default function App() {
   }, [sala, etapa])
 
   if (!sala) return (
-    <main className="lobby">
-      <h1>Canastrinhas</h1>
-      <input placeholder="Seu nome" value={nome} onChange={e => setNome(e.target.value)} />
-      <label>
-        <input type="checkbox" checked={publica} onChange={e => setPublica(e.target.checked)} /> Sala pública
-      </label>
-      <button onClick={entrarAleatoria}>Entrar em sala aleatória</button>
-      <button onClick={() => criarSala(2)}>Criar sala para 2</button>
-      <button onClick={() => criarSala(4)}>Criar sala para 4</button>
-      <input placeholder="Código da sala" value={codigo} onChange={e => setCodigo(e.target.value.toUpperCase())} />
-      <button onClick={() => entrarNaSala(codigo)}>Entrar na sala</button>
-      <p>{aviso}</p>
-    </main>
+    <div className="lobby-wrap">
+      <main className="lobby">
+        <div className="lobby-header">
+          <div className="lobby-icone" aria-hidden="true">
+            <span>♠</span><span className="suit-red">♥</span><span>♣</span><span className="suit-red">♦</span>
+          </div>
+          <h1>Canastrinhas</h1>
+          <p className="lobby-sub">Canastra online rápida, em dupla ou 1x1</p>
+        </div>
+
+        <div className="lobby-bloco">
+          <label className="lobby-label" htmlFor="nome-input">Seu apelido</label>
+          <input
+            id="nome-input"
+            placeholder="Como quer ser chamado?"
+            value={nick ?? nome}
+            readOnly={!!nick}
+            onChange={e => setNome(e.target.value)}
+          />
+        </div>
+
+        <div className="lobby-bloco">
+          <button className="primario" onClick={entrarAleatoria}>
+            🎲 Entrar em sala aleatória
+          </button>
+          <div className="lobby-grid-2">
+            <button className="secundario" onClick={() => criarSala(2)}>
+              Criar (2 jog.)
+            </button>
+            <button className="secundario" onClick={() => criarSala(4)}>
+              Criar (4 jog.)
+            </button>
+          </div>
+          <label className="switch-row">
+            <span>Deixar sala pública</span>
+            <input type="checkbox" checked={publica} onChange={e => setPublica(e.target.checked)} />
+          </label>
+        </div>
+
+        <div className="divisor">ou entre com código</div>
+
+        <div className="codigo-form">
+          <input
+            placeholder="EX: A1B2C3"
+            value={codigo}
+            maxLength={6}
+            onChange={e => setCodigo(e.target.value.toUpperCase())}
+            onKeyDown={e => e.key === 'Enter' && entrarNaSala(codigo)}
+          />
+          <button className="secundario" onClick={() => entrarNaSala(codigo)}>
+            Entrar
+          </button>
+        </div>
+
+        {aviso && <p className="lobby-aviso" role="status">{aviso}</p>}
+        <Conta nick={nick} onNick={setNick} />
+      </main>
+    </div>
   )
 
   const euJ = jogadores.find(j => j.user_id === eu)
@@ -205,18 +258,27 @@ export default function App() {
   }
 
   const Lado = ({ l }) => (
-    <section className={`lado ${l === minha ? 'meu' : ''}`}
-      onClick={() => l === minha && jogando && sel.length && rpc('baixar', { p_cartas: sel, p_jogo: null })}>
-      <h2>{l === minha ? 'Sua mesa' : 'Adversários'} <span>{sala.placar[l]} pts</span></h2>
+    <section
+      className={`lado ${l === minha ? 'meu' : ''}`}
+      onClick={() => l === minha && jogando && sel.length && rpc('baixar', { p_cartas: sel, p_jogo: null })}
+    >
+      <h2>
+        {l === minha ? 'Sua mesa' : 'Adversários'}
+        <span className="pts">{sala.placar[l]} pts</span>
+      </h2>
       <div className="jogos">
         {sala.tres_vermelhos[l].filter(c => !jogando || etapa[c.id]).map(c => <Carta key={c.id} c={c} />)}
         {sala.jogos[l].map((jogo, i) => {
           const t = tipo(jogo)
           return (
-            <div key={i} className={`jogo ${t?.[0] ?? ''}`} onClick={e => {
-              e.stopPropagation()
-              if (l === minha && jogando && (sel.length || !sala.comprou)) jogar(i)
-            }}>
+            <div
+              key={i}
+              className={`jogo ${t?.[0] ?? ''}`}
+              onClick={e => {
+                e.stopPropagation()
+                if (l === minha && jogando && (sel.length || !sala.comprou)) jogar(i)
+              }}
+            >
               <div>{organizar(jogo).map(c => <Carta key={c.id} c={c} />)}</div>
               {t && <small>{t[1]}</small>}
             </div>
@@ -236,24 +298,30 @@ export default function App() {
   return (
     <main className={`mesa ${minhaVez ? 'minha-vez' : ''}`}>
       <header className="topo">
-        <button className="canto esquerda" onClick={sair}>← Sair</button>
+        <button className="canto" onClick={sair}>← Sair</button>
         <button className="codigo" onClick={copiar} aria-label="Copiar código da sala">
-          <small>Código da sala · toque para copiar</small>
+          <small>Código · toque para copiar</small>
           <b>{copiado ? 'Copiado!' : codigo}</b>
         </button>
         <Chat salaId={salaId} jogadores={jogadores} eu={eu} />
       </header>
 
       <div className={`turno ${minhaVez ? 'meu-turno' : ''}`} role="status">
-        {!jogando ? (sala.status === 'aguardando' ? 'Aguardando o início' : 'Fim da partida')
-          : minhaVez ? <>SUA VEZ<small>{sala.comprou ? 'Baixe jogos ou descarte no lixo' : 'Compre do monte ou pegue o lixo'}</small></>
-          : `Vez de ${vez?.nome}`}
+        {!jogando
+          ? (sala.status === 'aguardando' ? 'Aguardando o início' : 'Fim da partida')
+          : minhaVez
+            ? <>SUA VEZ<small>{sala.comprou ? 'Baixe jogos ou descarte no lixo' : 'Compre do monte ou pegue o lixo'}</small></>
+            : `Vez de ${vez?.nome}`}
       </div>
 
       <div className="rivais">
         {jogadores.filter(j => j.user_id !== eu).map(j => (
-          <div key={j.user_id} className={jogando && j.assento === sala.vez ? 'ativo' : ''}>
-            <span>{j.nome}{j.assento % 2 === minha && ' (dupla)'}{j.mortos > 0 && ` · pegou ${j.mortos > 1 ? '2 mortos' : 'o morto'}`}</span>
+          <div key={j.user_id} className={`rival-card ${jogando && j.assento === sala.vez ? 'ativo' : ''}`}>
+            <span>
+              {j.nome}
+              {j.assento % 2 === minha && ' (dupla)'}
+              {j.mortos > 0 && ` · ${j.mortos > 1 ? '2 mortos' : 'morto'}`}
+            </span>
             <Versos n={j.qtd_cartas - pendentes(j.assento)} />
           </div>
         ))}
@@ -262,25 +330,48 @@ export default function App() {
       {Lado({ l: 1 - minha })}
 
       <div className="centro">
-        <button className="pilha monte" aria-label="Comprar do monte" onClick={() => jogando && rpc('comprar_monte')}>
-          {sala.qtd_monte === 0 && jogando ? 'Vazio' : ''}
-        </button>
-        <div className="pilha lixo" role="button" tabIndex={0} aria-label="Lixo"
-          onClick={() => jogando && tocarLixo()} onKeyDown={e => e.key === 'Enter' && jogando && tocarLixo()}>
-          {topo ? <Carta c={topo} /> : 'Lixo'}
+        <div className="pilha-wrap">
+          <button
+            className="pilha monte"
+            aria-label="Comprar do monte"
+            onClick={() => jogando && rpc('comprar_monte')}
+          >
+            {sala.qtd_monte === 0 && jogando ? 'Vazio' : ''}
+          </button>
+          <small>Monte ({sala.qtd_monte})</small>
         </div>
+
+        <div className="pilha-wrap">
+          <div
+            className="pilha lixo"
+            role="button"
+            tabIndex={0}
+            aria-label="Lixo"
+            onClick={() => jogando && tocarLixo()}
+            onKeyDown={e => e.key === 'Enter' && jogando && tocarLixo()}
+          >
+            {topo ? <Carta c={topo} /> : 'Lixo'}
+          </div>
+          <small>Lixo ({sala.lixo.length})</small>
+        </div>
+
         <div className="mortos" aria-label={`${2 - sala.mortos_retirados} mortos`}>
-          {Array.from({ length: 2 - sala.mortos_retirados }, (_, i) => <i key={i} className="verso" />)}
+          <div className="mortos-pilha">
+            {Array.from({ length: 2 - sala.mortos_retirados }, (_, i) => <i key={i} className="verso" />)}
+          </div>
           <small>Mortos</small>
         </div>
       </div>
 
       {Lado({ l: minha })}
 
-      <p className="aviso" role="status">{aviso}</p>
+      {aviso && <p className="aviso" role="status">{aviso}</p>}
       {euJ?.mortos > 0 && <p className="selo">Você pegou {euJ.mortos > 1 ? '2 mortos' : 'o morto'}</p>}
       {assento === 0 && !jogando && sala.status !== 'encerrado' && (
-        <button className="iniciar" onClick={() => rpc(sala.status === 'aguardando' ? 'iniciar_partida' : 'nova_rodada')}>
+        <button
+          className="iniciar"
+          onClick={() => rpc(sala.status === 'aguardando' ? 'iniciar_partida' : 'nova_rodada')}
+        >
           {sala.status === 'aguardando' ? 'Iniciar partida' : 'Próxima rodada'}
         </button>
       )}
@@ -298,7 +389,9 @@ export default function App() {
             <h2>{sala.status === 'encerrado' ? `🏆 ${nomes(lider)} venceu!` : `Fim da partida ${sala.rodada}`}</h2>
             <p>{empate ? 'Jogo empatado' : `${nomes(lider)} na frente por ${Math.abs(sala.placar[0] - sala.placar[1])} pontos`}</p>
             <table>
-              <thead><tr><th></th><th>{nomes(0)}</th><th>{nomes(1)}</th></tr></thead>
+              <thead>
+                <tr><th></th><th>{nomes(0)}</th><th>{nomes(1)}</th></tr>
+              </thead>
               <tbody>
                 <tr><td>Pontos totais</td><td><b>{sala.placar[0]}</b></td><td><b>{sala.placar[1]}</b></td></tr>
                 <tr><td>Canastras na última</td>{[0, 1].map(l => <td key={l}>{sala.jogos[l].filter(j => j.length >= 7).length}</td>)}</tr>
@@ -320,15 +413,30 @@ export default function App() {
         <nav>
           <button onClick={() => guardar([...mao].sort(porValor).map(c => c.id))}>Por valor</button>
           <button onClick={() => guardar([...mao].sort(porNaipe).map(c => c.id))}>Por naipe</button>
-          <button disabled={sel.length !== 1} aria-label="Mover para a esquerda" onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) - 1])}>◀</button>
-          <button disabled={sel.length !== 1} aria-label="Mover para a direita" onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) + 1])}>▶</button>
+          <button
+            disabled={sel.length !== 1}
+            aria-label="Mover para a esquerda"
+            onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) - 1])}
+          >
+            ◀
+          </button>
+          <button
+            disabled={sel.length !== 1}
+            aria-label="Mover para a direita"
+            onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) + 1])}
+          >
+            ▶
+          </button>
         </nav>
         <div className="mao">
           {vista.map(c => (
-            <div key={c.id} draggable
+            <div
+              key={c.id}
+              draggable
               onDragStart={e => e.dataTransfer.setData('text', c.id)}
               onDragOver={e => e.preventDefault()}
-              onDrop={e => soltar(Number(e.dataTransfer.getData('text')), c.id)}>
+              onDrop={e => soltar(Number(e.dataTransfer.getData('text')), c.id)}
+            >
               <Carta c={c} marcada={sel.includes(c.id)} onClick={() => marcar(c.id)} />
             </div>
           ))}
