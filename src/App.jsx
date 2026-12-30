@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { supabase, entrar } from './supabase'
 import Chat from './Chat'
 import Conta from './Conta'
+import Tempo from './Tempo'
 import './App.css'
 
 const NAIPE = { c: '♥', o: '♦', p: '♣', e: '♠', x: '★' }
@@ -322,6 +323,8 @@ export default function App() {
             ? <>SUA VEZ<small>{sala.comprou ? 'Baixe jogos ou descarte no lixo' : 'Compre do monte ou pegue o lixo'}</small></>
             : `Vez de ${vez?.nome}`}
       </div>
+
+      <Tempo sala={sala} />
 
       <div className="rivais">
         {jogadores.filter(j => j.user_id !== eu).map(j => (

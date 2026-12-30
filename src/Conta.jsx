@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
+import { formatar } from './Tempo'
 
 // O Supabase exige e-mail: geramos um interno a partir do nickname
 const email = nick => `${nick.slice(1)}@jogadores.canastrinhas.app`
@@ -53,6 +54,7 @@ export default function Conta({ nick, onNick }) {
   const vitorias = linhas.filter(l => l.venceu).length
   const numeros = [
     ['Jogos', total],
+    ['Tempo jogado', formatar(linhas.reduce((t, l) => t + (l.duracao ?? 0), 0))],
     ['Vitórias', vitorias],
     ['Derrotas', total - vitorias],
     ['Aproveitamento', total ? `${Math.round(vitorias / total * 100)}%` : '-'],
@@ -74,7 +76,7 @@ export default function Conta({ nick, onNick }) {
 
       {tela && (
         <div className="fundo-modal">
-          <div className="modal" role="dialog" aria-modal="true">
+          <div className={`modal ${tela === 'stats' ? 'largo' : ''}`} role="dialog" aria-modal="true">
             {tela === 'entrar' && (
               <>
                 <h2>Sua conta</h2>
@@ -94,13 +96,16 @@ export default function Conta({ nick, onNick }) {
                   {numeros.map(([rotulo, v]) => <div key={rotulo}><b>{v}</b>{rotulo}</div>)}
                 </div>
                 <table>
-                  <thead><tr><th>Data</th><th>Placar</th><th>Resultado</th></tr></thead>
+                  <thead><tr><th>Data</th><th>Partidas</th><th>Placar</th><th>Resultado</th><th>Adversário</th><th>Tempo</th></tr></thead>
                   <tbody>
                     {linhas.map(l => (
                       <tr key={l.id}>
                         <td>{new Date(l.jogado_em).toLocaleDateString('pt-BR')}</td>
+                        <td>{l.partidas}</td>
                         <td>{l.pontos} x {l.pontos_adv}</td>
                         <td>{l.venceu ? 'Vitória' : 'Derrota'}</td>
+                        <td>{l.adversarios || '-'}</td>
+                        <td>{l.duracao == null ? '-' : formatar(l.duracao)}</td>
                       </tr>
                     ))}
                   </tbody>

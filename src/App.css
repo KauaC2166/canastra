@@ -818,3 +818,16 @@ footer nav button {
 .numeros div { padding: 8px 4px; border-radius: 12px; background: rgba(255,255,255,0.06); font-size: 0.75rem; }
 .numeros b { display: block; font-size: 1.2rem; color: var(--dourado); }
 .modal tr.eu { color: var(--dourado); }
+
+.tempo { display: flex; justify-content: center; gap: 16px; font-size: 0.8rem; color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+.modal table { font-size: 0.82rem; overflow-wrap: anywhere; }
+
+/* Estatísticas: o quadro acompanha a largura da tabela */
+.modal.largo { width: max-content; min-width: min(100%, 420px); max-width: 100%; grid-template-columns: minmax(0, auto); }
+.modal.largo table { white-space: nowrap; }
+@media (max-width: 600px) {
+  .fundo-modal { padding: 8px; }
+  .modal.largo { width: 100%; padding: 14px 8px; }
+  .modal.largo table { white-space: normal; font-size: 0.72rem; }
+  .modal.largo td, .modal.largo th { padding: 6px 2px; }
+}
