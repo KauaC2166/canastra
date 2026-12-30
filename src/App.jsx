@@ -247,6 +247,15 @@ export default function App() {
     nova.splice(ids.indexOf(destino), 0, origem)
     guardar(nova)
   }
+  // Move todas as cartas selecionadas juntas, como um bloco
+  function mover(passo) {
+    const bloco = ids.filter(i => sel.includes(i))
+    if (!bloco.length) return
+    const resto = ids.filter(i => !sel.includes(i))
+    const atual = ids.indexOf(bloco[0]) // nada selecionado antes dele
+    resto.splice(Math.max(0, Math.min(resto.length, atual + passo)), 0, ...bloco)
+    guardar(resto)
+  }
   const marcar = id => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const jogar = idx => rpc(sala.comprou ? 'baixar' : 'pegar_lixo', { p_cartas: sel, p_jogo: idx })
 
@@ -352,7 +361,7 @@ export default function App() {
           >
             {topo ? <Carta c={topo} /> : 'Lixo'}
           </div>
-          <small>Lixo ({sala.lixo.length})</small>
+          <small>Lixo</small>
         </div>
 
         <div className="mortos" aria-label={`${2 - sala.mortos_retirados} mortos`}>
@@ -414,16 +423,16 @@ export default function App() {
           <button onClick={() => guardar([...mao].sort(porValor).map(c => c.id))}>Por valor</button>
           <button onClick={() => guardar([...mao].sort(porNaipe).map(c => c.id))}>Por naipe</button>
           <button
-            disabled={sel.length !== 1}
+            disabled={!sel.length}
             aria-label="Mover para a esquerda"
-            onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) - 1])}
+            onClick={() => mover(-1)}
           >
             ◀
           </button>
           <button
-            disabled={sel.length !== 1}
+            disabled={!sel.length}
             aria-label="Mover para a direita"
-            onClick={() => soltar(sel[0], ids[ids.indexOf(sel[0]) + 1])}
+            onClick={() => mover(1)}
           >
             ▶
           </button>
